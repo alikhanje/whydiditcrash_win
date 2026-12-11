@@ -3,6 +3,7 @@ from datetime import datetime
 import pytest
 
 from backend.report import build_report
+from backend.stop_codes import STOP_CODES
 
 
 def make_incident(incident_type, code=None, last_alive=None):
@@ -34,3 +35,12 @@ def test_report_shows_both_times_when_last_alive_is_known():
 
 def test_report_omits_last_alive_when_unknown():
     assert "Последний раз" not in build_report(make_incident("bsod", 0x0A))
+
+
+@pytest.mark.parametrize("code", sorted(STOP_CODES))
+def test_every_stop_code_has_full_description(code):
+    entry = STOP_CODES[code]
+    assert set(entry) == {"name", "meaning", "causes", "check"}
+    assert all(entry.values())
+    report = build_report(make_incident("bsod", code))
+    assert entry["name"] in report and entry["check"][0] in report

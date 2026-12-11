@@ -6,16 +6,6 @@ def build_report(incident):
     if incident["last_alive"]:
         when = f"Последний раз система работала: {incident['last_alive']:%d.%m.%Y %H:%M:%S}\n{when}"
 
-    if incident["type"] == "power_button_hold":
-        return (
-            f"{when}\n"
-            "Тип: принудительное выключение кнопкой питания.\n"
-            "Что это значит: кнопку питания удерживали несколько секунд, и Windows "
-            "записала это в журнал. Обычно так делают, когда компьютер завис.\n"
-            "Что проверить: если компьютер зависал, вспомните, какая программа или игра "
-            "была запущена, обновите драйвер видеокарты, проверьте диск и температуру."
-        )
-
     if incident["type"] == "unexpected_shutdown":
         return (
             f"{when}\n"
@@ -33,7 +23,8 @@ def build_report(incident):
 
     code = info["code"]
     entry = STOP_CODES.get(code)
-    lines = [when, "Тип: синий экран", f"Код ошибки: 0x{code:X}"]
+    kind = "выключение кнопкой питания" if incident["type"] == "power_button_hold" else "синий экран"
+    lines = [when, f"Тип: {kind}", f"Код ошибки: 0x{code:X}"]
     if entry is None:
         lines.append("Этого кода пока нет в справочнике.")
     else:

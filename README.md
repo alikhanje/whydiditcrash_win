@@ -11,6 +11,7 @@ explains the stop code in plain language.
 - Groups related events into incidents (BSOD, power button hold,
   or shutdown without a blue screen)
 - Explains known stop codes: what happened, likely causes, what to check
+- Keeps a local crash history, so old crashes stay visible after Windows clears the log
 
 ## Requirements
 
@@ -22,7 +23,13 @@ explains the stop code in plain language.
     python -m venv .venv
     .venv\Scripts\activate
     pip install -r requirements.txt
-    python main.py
+    python gui.py
+
+`python main.py` checks the log without a window and shows a message only when
+there are new crashes.
+
+The history is stored in `%LOCALAPPDATA%\WhyDidItCrash\history.db` (SQLite, no
+server needed). Delete the file to clear it.
 
 ## Tests
 
@@ -30,9 +37,11 @@ explains the stop code in plain language.
 
 ## Project structure
 
-    backend/    event reader, parser, incident grouping, stop code reference
+    backend/    event reader, parser, incident grouping, stop code reference,
+                crash history (SQLite)
     tests/      pytest tests
-    main.py     entry point, prints the crash report
+    gui.py      main window
+    main.py     background check, shows a message about new crashes
 
 ## Download
 

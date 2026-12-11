@@ -1,7 +1,9 @@
+import sqlite3
 import threading
 import tkinter as tk
 from tkinter import ttk
 
+from backend.db import load_incidents, save_incidents
 from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
 from backend.report import build_report
 
@@ -25,7 +27,7 @@ class App(tk.Tk):
         ttk.Label(top, text="Период, дней:").pack(side="left")
         self.days = tk.StringVar(value="30")
         ttk.Combobox(
-            top, textvariable=self.days, values=["1", "7", "30", "90"],
+            top, textvariable=self.days, values=["1", "7", "30", "90", "365"],
             width=5, state="readonly",
         ).pack(side="left", padx=6)
         self.button = ttk.Button(top, text="Проверить", command=self.start_scan)
@@ -51,11 +53,17 @@ class App(tk.Tk):
     def scan(self, hours):
         try:
             incidents = group_incidents(get_events(CRASH_EVENT_IDS, hours=hours))
-            self.after(0, self.show_results, incidents)
         except Exception as error:
             self.after(0, self.show_error, str(error))
+            return
+        try:
+            save_incidents(incidents)
+            incidents, history_ok = load_incidents(hours), True
+        except (sqlite3.Error, OSError):
+            history_ok = False
+        self.after(0, self.show_results, incidents, history_ok)
 
-    def show_results(self, incidents):
+    def show_results(self, incidents, history_ok=True):
         self.incidents = list(reversed(incidents))  # сначала самые свежие
         self.listbox.delete(0, "end")
         for incident in self.incidents:
@@ -71,6 +79,8 @@ class App(tk.Tk):
             self.status.config(text="Вылетов за этот период не найдено")
             self.set_text("Всё спокойно: за выбранный период синих экранов и "
                           "неожиданных выключений не было.")
+        if not history_ok:
+            self.status.config(text=self.status["text"] + " (история недоступна)")
         self.button.config(state="normal")
 
     def show_error(self, message):
