@@ -15,6 +15,7 @@ explains the stop code in plain language.
   drivers on the stack (asks for administrator rights)
 - Records temperature, memory and load in the background (off by default) and shows
   the last minutes before a crash
+- Shows everything on a local web dashboard: crash timeline, explanations, sensor charts
 - Finds repeating crashes: same stop code, same place in the code
 - Keeps a local crash history, so old crashes stay visible after Windows clears the log
 
@@ -30,10 +31,13 @@ explains the stop code in plain language.
     pip install -r requirements.txt
     python gui.py
 
+The dashboard opens in your browser. It works offline and is available only on this
+computer (`127.0.0.1`). The program stops by itself after you close the page.
+
 `python main.py` checks the log without a window and shows a message only when
 there are new crashes.
 
-Background recording is turned on with a checkbox and starts with Windows. It takes
+Background recording is turned on with a switch on the page and starts with Windows. It takes
 a sample every 5 seconds and keeps 7 days in `%LOCALAPPDATA%\WhyDidItCrash\metrics.db`.
 
 The history is stored in `%LOCALAPPDATA%\WhyDidItCrash\history.db` (SQLite, no
@@ -43,13 +47,18 @@ server needed). Delete the file to clear it.
 
     python -m pytest
 
+## Build
+
+    pyinstaller --onefile --windowed --name WhyDidItCrash --add-data "web;web" gui.py
+
 ## Project structure
 
     backend/    event reader, parser, incident grouping, stop code reference,
                 repeat detection, minidump parser, sensor recorder,
-                crash history (SQLite)
+                crash history (SQLite), local web server
+    web/        dashboard page (HTML, CSS, JavaScript, no dependencies)
     tests/      pytest tests
-    gui.py      main window
+    gui.py      starts the dashboard
     main.py     background check, shows a message about new crashes
 
 ## Download
@@ -61,8 +70,8 @@ and run it. No installation or Python required.
 ## How to use
 
 1. Run `WhyDidItCrash.exe`
-2. Choose a period and press **Проверить**
-3. Read the summary, then select an incident in the list to see the explanation
+2. The dashboard opens in your browser and checks the log. Choose a period if needed
+3. Select a crash on the timeline or in the list to see the explanation
 4. Press **Разобрать минидампы** to add details from minidumps (Windows will ask
    for administrator rights)
 
@@ -72,5 +81,5 @@ and run it. No installation or Python required.
 ## Roadmap
 
 - [ ] AI explanations for stop codes missing from the reference
-- [ ] System metrics (CPU, RAM) before a crash
-- [ ] Web dashboard
+- [x] System metrics (CPU, RAM) before a crash
+- [x] Web dashboard

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{token}}">
+<title>WhyDidItCrash</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="screen">
+  <div class="bar">
+    <strong>WhyDidItCrash</strong>
+    <div class="controls">
+      <label for="days">Период</label>
+      <select id="days">
+        <option value="7">7 дней</option>
+        <option value="30">30 дней</option>
+        <option value="90">90 дней</option>
+        <option value="365">Год</option>
+      </select>
+      <button id="scan" type="button">Обновить</button>
+      <button id="dumps" type="button">Разобрать минидампы</button>
+    </div>
+  </div>
+  <div class="finding">
+    <span id="face" class="face" aria-hidden="true">:(</span>
+    <div>
+      <h1 id="title">Читаю историю сбоев</h1>
+      <p id="subtitle"></p>
+    </div>
+  </div>
+  <figure id="timeline" class="timeline" hidden>
+    <div id="timeline-plot" class="plot"></div>
+    <figcaption id="timeline-legend"></figcaption>
+  </figure>
+  <p id="status" class="status" role="status"></p>
+</header>
+
+<p id="alert" class="alert" role="alert" hidden></p>
+
+<main id="content" class="empty">
+  <nav class="side" aria-label="Сбои">
+    <section id="repeated-block">
+      <h2>Что повторяется</h2>
+      <ul id="repeated" class="repeated"></ul>
+    </section>
+    <section>
+      <h2><span id="list-title">Все сбои</span> <button id="clear" type="button" class="link" hidden>Показать все</button></h2>
+      <ol id="list" class="list"></ol>
+    </section>
+  </nav>
+  <article id="card" class="card"></article>
+</main>
+
+<section class="sensors">
+  <div class="sensors-head">
+    <div>
+      <h2>Датчики за последний час</h2>
+      <p id="sensors-note"></p>
+    </div>
+    <label class="switch"><input id="recording" type="checkbox" role="switch"> <span>Записывать в фоне</span></label>
+  </div>
+  <div id="live" class="charts"></div>
+</section>
+</body>
+</html>

@@ -19,7 +19,7 @@ def make_incident(incident_type, code=None, last_alive=None):
 @pytest.mark.parametrize("incident_type, code, expected", [
     ("bsod", 0x0A, "IRQL_NOT_LESS_OR_EQUAL"),
     ("bsod", 0x999, "Этого кода пока нет в справочнике"),
-    ("bsod", None, "код ошибки разобрать не удалось"),
+    ("bsod", None, "Код ошибки разобрать не удалось"),
     ("power_button_hold", 0x1C8, "кнопкой питания"),
     ("unexpected_shutdown", None, "без синего экрана"),
 ])
@@ -69,7 +69,7 @@ def test_dump_gives_exact_crash_time():
 def test_windows_file_is_not_blamed():
     report = report_with_dump()
     assert "в самой Windows, файл ntoskrnl.exe" in report
-    assert "в стеке сбоя их нет" in report
+    assert "Сторонних драйверов в стеке сбоя нет" in report
     assert "подозреваемый" not in report
 
 
@@ -109,6 +109,6 @@ def test_missing_sensor_is_not_shown():
     assert "Температура видеокарты" not in build_report(make_incident("bsod", 0x0A), samples=samples)
 
 
-@pytest.mark.parametrize("values, expected", [({"gpu_temp": 93}, "очень горячей"), ({"commit_load": 97}, "память почти закончилась")])
+@pytest.mark.parametrize("values, expected", [({"gpu_temp": 93}, "очень горячей"), ({"commit_load": 97}, "Память почти закончилась")])
 def test_dangerous_values_are_highlighted(values, expected):
     assert expected in build_report(make_incident("bsod", 0x0A), samples=make_samples(**values))

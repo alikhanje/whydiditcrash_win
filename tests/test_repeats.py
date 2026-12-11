@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 
 from backend.repeats import crash_place, find_repeats, most_common_codes
-from backend.report import build_report, build_summary, times
+from backend.report import build_report, times
 
 PLACE_A1, PLACE_A2, PLACE_B = "0xfffff80062c3f8a6", "0xfffff8031783f8a6", "0xfffff8033764849b"
 
@@ -57,27 +57,6 @@ def test_report_mentions_repeats_and_dates():
 def test_report_is_silent_about_single_crash():
     incident = make_incident(irql(PLACE_A1))
     assert "Повторы" not in build_report(incident, [incident])
-
-
-def test_summary_counts_types_and_repeats():
-    summary = build_summary([
-        make_incident(irql(PLACE_A1)), make_incident(irql(PLACE_A2)),
-        make_incident({"code": 0x999, "params": []}), make_incident({"code": 0x999, "params": []}),
-        make_incident(incident_type="unexpected_shutdown", day=5),
-    ])
-    assert "Всего вылетов: 5 (с 01.10.2026 по 05.10.2026)" in summary
-    assert "Синих экранов: 4" in summary
-    assert "кнопкой питания" not in summary
-    assert "0xA IRQL_NOT_LESS_OR_EQUAL: 2 раза, из них 2 в одном" in summary
-    assert "0x999 нет в справочнике: 2 раза" in summary
-    assert "разными кодами" not in summary
-
-
-def test_summary_warns_about_many_different_codes():
-    incidents = [make_incident({"code": code, "params": []}) for code in (0x0A, 0x1E, 0x3B, 0x50)]
-    summary = build_summary(incidents)
-    assert "разными кодами (4)" in summary
-    assert "Что повторяется" not in summary
 
 
 @pytest.mark.parametrize("count, text", [(2, "2 раза"), (5, "5 раз"), (12, "12 раз"), (21, "21 раз"), (22, "22 раза")])
