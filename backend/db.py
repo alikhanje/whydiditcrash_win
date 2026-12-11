@@ -33,7 +33,7 @@ def init_db():
 
 def save_incident(occurred_at, incident_type, stop_code=None, stop_name=None):
     with get_connection() as conn:
-        conn.execute(
+        cursor = conn.execute(
             """
             INSERT INTO incidents (occurred_at, type, stop_code, stop_name)
             VALUES (%s, %s, %s, %s)
@@ -41,3 +41,4 @@ def save_incident(occurred_at, incident_type, stop_code=None, stop_name=None):
             """,
             (occurred_at, incident_type, stop_code, stop_name),
         )
+        return cursor.rowcount == 1

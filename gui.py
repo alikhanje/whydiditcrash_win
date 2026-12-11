@@ -2,8 +2,14 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from backend.reader import get_events, group_incidents
+from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
 from backend.report import build_report
+
+TYPE_LABELS = {
+    "bsod": "Синий экран",
+    "power_button_hold": "Кнопка питания",
+    "unexpected_shutdown": "Выключение",
+}
 
 
 class App(tk.Tk):
@@ -44,7 +50,7 @@ class App(tk.Tk):
 
     def scan(self, hours):
         try:
-            incidents = group_incidents(get_events([41, 1001], hours=hours))
+            incidents = group_incidents(get_events(CRASH_EVENT_IDS, hours=hours))
             self.after(0, self.show_results, incidents)
         except Exception as error:
             self.after(0, self.show_error, str(error))
@@ -53,8 +59,8 @@ class App(tk.Tk):
         self.incidents = list(reversed(incidents))  # сначала самые свежие
         self.listbox.delete(0, "end")
         for incident in self.incidents:
-            when = incident["first_time"].strftime("%d.%m.%Y %H:%M")
-            kind = "Синий экран" if incident["type"] == "bsod" else "Выключение"
+            when = (incident["last_alive"] or incident["first_time"]).strftime("%d.%m.%Y %H:%M")
+            kind = TYPE_LABELS[incident["type"]]
             self.listbox.insert("end", f"{when}  {kind}")
 
         if self.incidents:

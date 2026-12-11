@@ -6,9 +6,10 @@ explains the stop code in plain language.
 
 ## Features
 
-- Reads crash events (ID 41 and 1001) from the Windows System event log
+- Reads crash events (ID 41, 1001 and 6008) from the Windows System event log
 - Parses the bugcheck stop code and its parameters
-- Groups related events into incidents (BSOD vs. shutdown without a blue screen)
+- Groups related events into incidents (BSOD, power button hold,
+  or shutdown without a blue screen)
 - Explains known stop codes: what happened, likely causes, what to check
 
 ## Requirements
