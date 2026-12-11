@@ -56,6 +56,7 @@ def read_dumps(folder=MINIDUMP_DIR):
 def _read_as_admin():
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "dumps.json"
+        output.touch()
         if getattr(sys, "frozen", False):
             program, arguments = sys.executable, [HELPER_FLAG, str(output)]
         else:
@@ -69,14 +70,17 @@ def _read_as_admin():
         )
         if result.returncode == 100:
             raise AccessDenied("Без прав администратора Windows не даёт читать минидампы.")
-        if not output.is_file():
+        content = output.read_text(encoding="utf-8")
+        if not content:
             raise RuntimeError(f"Не удалось прочитать минидампы (код {result.returncode}).")
-        answer = json.loads(output.read_text(encoding="utf-8"))
+        answer = json.loads(content)
         return [from_json(text) for text in answer["dumps"]], answer["errors"]
 
 
 def run_helper(output):
     dumps, errors = read_folder(MINIDUMP_DIR)
     answer = json.dumps({"dumps": [to_json(d) for d in dumps], "errors": errors}, ensure_ascii=False)
-    with open(output, "x", encoding="utf-8") as file:
+    with open(output, "r+", encoding="utf-8") as file:
+        if file.read(1):
+            raise FileExistsError(f"Файл не пустой: {output}")
         file.write(answer)

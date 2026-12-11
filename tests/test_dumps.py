@@ -65,12 +65,17 @@ def test_failed_helper_is_reported(folder):
         dumps.read_dumps()
 
 
-def test_helper_never_overwrites_files(folder, tmp_path):
+def test_helper_writes_only_to_prepared_empty_file(folder, tmp_path):
     output = tmp_path / "result.json"
+    with pytest.raises(FileNotFoundError):
+        dumps.run_helper(output)
+    output.touch()
     dumps.run_helper(output)
-    assert len(json.loads(output.read_text(encoding="utf-8"))["dumps"]) == 1
+    content = output.read_text(encoding="utf-8")
+    assert len(json.loads(content)["dumps"]) == 1
     with pytest.raises(FileExistsError):
         dumps.run_helper(output)
+    assert output.read_text(encoding="utf-8") == content
 
 
 def test_windows_kernel_is_recognized_as_microsoft():
