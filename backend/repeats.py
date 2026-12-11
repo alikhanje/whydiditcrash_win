@@ -5,7 +5,7 @@ ADDRESS_PARAM = {0x0A: 3, 0x1E: 1, 0x3B: 1, 0x50: 2, 0x7E: 1, 0xD1: 3}
 KERNEL_SPACE = 0xFFFF800000000000
 
 
-def crash_place(bugcheck):
+def fault_address(bugcheck):
     index = ADDRESS_PARAM.get(bugcheck["code"])
     if index is None or index >= len(bugcheck["params"]):
         return None
@@ -13,7 +13,12 @@ def crash_place(bugcheck):
         address = int(bugcheck["params"][index], 16)
     except ValueError:
         return None
-    return address & 0xFFF if KERNEL_SPACE <= address < 2**64 - 1 else None
+    return address if KERNEL_SPACE <= address < 2**64 - 1 else None
+
+
+def crash_place(bugcheck):
+    address = fault_address(bugcheck)
+    return None if address is None else address & 0xFFF
 
 
 def find_repeats(bugcheck, history):

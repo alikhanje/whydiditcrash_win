@@ -11,6 +11,8 @@ explains the stop code in plain language.
 - Groups related events into incidents (BSOD, power button hold,
   or shutdown without a blue screen)
 - Explains known stop codes: what happened, likely causes, what to check
+- Reads minidumps without a debugger: exact crash time, failed module, third-party
+  drivers on the stack (asks for administrator rights)
 - Finds repeating crashes: same stop code, same place in the code
 - Keeps a local crash history, so old crashes stay visible after Windows clears the log
 
@@ -39,7 +41,7 @@ server needed). Delete the file to clear it.
 ## Project structure
 
     backend/    event reader, parser, incident grouping, stop code reference,
-                repeat detection, crash history (SQLite)
+                repeat detection, minidump parser, crash history (SQLite)
     tests/      pytest tests
     gui.py      main window
     main.py     background check, shows a message about new crashes
@@ -53,8 +55,10 @@ and run it. No installation or Python required.
 ## How to use
 
 1. Run `WhyDidItCrash.exe`
-2. Choose a period and press **Check**
+2. Choose a period and press **Проверить**
 3. Read the summary, then select an incident in the list to see the explanation
+4. Press **Разобрать минидампы** to add details from minidumps (Windows will ask
+   for administrator rights)
 
 
 

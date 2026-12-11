@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from backend.dumps import from_json, to_json
+
 DB_PATH = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "WhyDidItCrash" / "history.db"
 
 SAME_INCIDENT = timedelta(seconds=120)
@@ -17,7 +19,11 @@ CREATE TABLE IF NOT EXISTS incidents (
     type TEXT NOT NULL,
     stop_code INTEGER,
     stop_params TEXT
-)
+);
+CREATE TABLE IF NOT EXISTS dumps (
+    file TEXT PRIMARY KEY,
+    content TEXT NOT NULL
+);
 """
 
 
@@ -28,7 +34,7 @@ def connect():
     conn.row_factory = sqlite3.Row
     try:
         with conn:
-            conn.execute(SCHEMA)
+            conn.executescript(SCHEMA)
             yield conn
     finally:
         conn.close()
@@ -105,3 +111,14 @@ def load_incidents(hours):
         }
         for row in rows
     ]
+
+
+def save_dumps(dumps):
+    with connect() as conn:
+        conn.executemany("INSERT OR REPLACE INTO dumps (file, content) VALUES (?, ?)",
+                         [(d["file"], to_json(d)) for d in dumps])
+
+
+def load_dumps():
+    with connect() as conn:
+        return [from_json(row["content"]) for row in conn.execute("SELECT content FROM dumps ORDER BY file")]

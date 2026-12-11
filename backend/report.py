@@ -1,5 +1,6 @@
 from backend.repeats import find_repeats, most_common_codes
 from backend.stop_codes import STOP_CODES
+from backend.vendors import is_microsoft
 
 MANY_DIFFERENT_CODES = 4
 
@@ -53,9 +54,41 @@ def build_summary(incidents):
     return "\n".join(lines)
 
 
-def build_report(incident, history=()):
+def driver_title(driver):
+    details = ", ".join(filter(None, (driver["product"], driver["vendor"])))
+    unknown = "производитель не указан" if driver["on_disk"] else "файла уже нет на диске"
+    return f"{driver['name']} ({details or unknown})"
+
+
+def describe_dump(dump):
+    lines = []
+    crash_driver = dump["crash_driver"]
+    if crash_driver and is_microsoft(crash_driver):
+        lines.append(f"Где произошёл сбой: в самой Windows, файл {crash_driver['name']}. Обычно он не виноват: "
+                     "его подвёл другой драйвер или оперативная память.")
+    elif crash_driver:
+        lines.append(f"Где произошёл сбой: в драйвере {driver_title(crash_driver)}. "
+                     "Это главный подозреваемый: обновите, откатите или удалите его.")
+    else:
+        lines.append("Где произошёл сбой: место в дампе не указано.")
+
+    others = [d for d in dump["stack_drivers"] if not is_microsoft(d) and d != crash_driver]
+    if not others:
+        lines.append("Сторонние драйверы: в стеке сбоя их нет.")
+    elif dump["stack_is_exact"]:
+        lines.append("Сторонние драйверы в стеке сбоя: " + "; ".join(map(driver_title, others)) +
+                     ". Они работали перед сбоем и могли его вызвать, но это не доказано.")
+    else:
+        lines.append("Сторонние драйверы, следы которых есть в памяти: " + "; ".join(map(driver_title, others)) +
+                     ". Это слабая подсказка: следы могли остаться от работы до сбоя.")
+    return "\n".join(["", "Из минидампа:", *lines])
+
+
+def build_report(incident, history=(), dump=None):
     when = f"Перезагрузка после сбоя: {incident['first_time']:%d.%m.%Y %H:%M:%S}"
-    if incident["last_alive"]:
+    if dump:
+        when = f"Время сбоя: {dump['crashed_at']:%d.%m.%Y %H:%M:%S}\n{when}"
+    elif incident["last_alive"]:
         when = f"Последний раз система работала: {incident['last_alive']:%d.%m.%Y %H:%M:%S}\n{when}"
 
     if incident["type"] == "unexpected_shutdown":
@@ -86,4 +119,6 @@ def build_report(incident, history=()):
         lines.append("Что проверить: " + "; ".join(entry["check"]))
     if repeats := describe_repeats(incident, history):
         lines.append(repeats)
+    if dump:
+        lines.append(describe_dump(dump))
     return "\n".join(lines)

@@ -44,3 +44,48 @@ def test_every_stop_code_has_full_description(code):
     assert all(entry.values())
     report = build_report(make_incident("bsod", code))
     assert entry["name"] in report and entry["check"][0] in report
+
+
+def make_driver(name, vendor, product=None, on_disk=True):
+    return {"name": name, "vendor": vendor, "product": product, "on_disk": on_disk}
+
+
+KERNEL = make_driver("ntoskrnl.exe", "Microsoft Corporation", "NT Kernel & System")
+VPN = make_driver("vpn.sys", "VPN Corp", "VPN Adapter")
+
+
+def report_with_dump(crash_driver=KERNEL, stack_drivers=(KERNEL,), stack_is_exact=True):
+    dump = {"crashed_at": datetime(2026, 11, 6, 17, 21, 17), "crash_driver": crash_driver,
+            "stack_drivers": list(stack_drivers), "stack_is_exact": stack_is_exact}
+    return build_report(make_incident("bsod", 0x0A, datetime(2026, 11, 6, 17, 18, 47)), dump=dump)
+
+
+def test_dump_gives_exact_crash_time():
+    report = report_with_dump()
+    assert "Время сбоя: 06.11.2026 17:21:17" in report
+    assert "Последний раз" not in report
+
+
+def test_windows_file_is_not_blamed():
+    report = report_with_dump()
+    assert "в самой Windows, файл ntoskrnl.exe" in report
+    assert "в стеке сбоя их нет" in report
+    assert "подозреваемый" not in report
+
+
+def test_third_party_crash_driver_is_main_suspect():
+    report = report_with_dump(crash_driver=VPN, stack_drivers=[VPN, KERNEL])
+    assert "в драйвере vpn.sys (VPN Adapter, VPN Corp)" in report
+    assert "главный подозреваемый" in report
+
+
+@pytest.mark.parametrize("exact, expected", [(True, "это не доказано"), (False, "слабая подсказка")])
+def test_stack_drivers_are_described_with_confidence(exact, expected):
+    report = report_with_dump(stack_drivers=[KERNEL, VPN], stack_is_exact=exact)
+    assert "vpn.sys (VPN Adapter, VPN Corp)" in report and expected in report
+
+
+@pytest.mark.parametrize("on_disk, expected", [(True, "производитель не указан"), (False, "файла уже нет на диске")])
+def test_driver_without_vendor_is_explained(on_disk, expected):
+    report = report_with_dump(stack_drivers=[make_driver("x.sys", None, on_disk=on_disk)])
+    assert f"x.sys ({expected})" in report

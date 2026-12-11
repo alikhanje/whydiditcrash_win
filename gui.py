@@ -1,9 +1,12 @@
 import sqlite3
+import sys
 import threading
 import tkinter as tk
 from tkinter import ttk
 
-from backend.db import load_incidents, save_incidents
+from backend.db import load_dumps, load_incidents, save_dumps, save_incidents
+from backend.dumps import HELPER_FLAG, AccessDenied, read_dumps, run_helper
+from backend.minidump import find_dump
 from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
 from backend.report import build_report, build_summary
 
@@ -31,7 +34,9 @@ class App(tk.Tk):
             width=5, state="readonly",
         ).pack(side="left", padx=6)
         self.button = ttk.Button(top, text="Проверить", command=self.start_scan)
-        self.button.pack(side="left", padx=12)
+        self.button.pack(side="left", padx=(12, 6))
+        self.dumps_button = ttk.Button(top, text="Разобрать минидампы", command=self.start_dumps)
+        self.dumps_button.pack(side="left", padx=(0, 12))
         self.status = ttk.Label(top, text="Нажмите «Проверить»")
         self.status.pack(side="left")
 
@@ -45,52 +50,79 @@ class App(tk.Tk):
         self.text.pack(side="left", fill="both", expand=True, padx=(10, 0))
 
     def start_scan(self):
-        self.button.config(state="disabled")
-        self.status.config(text="Проверяю журнал Windows...")
-        hours = int(self.days.get()) * 24
-        threading.Thread(target=self.scan, args=(hours,), daemon=True).start()
+        self.start(self.scan, "Проверяю журнал Windows...")
 
-    def scan(self, hours):
+    def start_dumps(self):
+        self.start(self.scan_dumps, "Читаю минидампы, подтвердите запрос Windows...")
+
+    def start(self, task, status):
+        self.set_buttons("disabled")
+        self.status.config(text=status)
+        hours = int(self.days.get()) * 24
+        threading.Thread(target=task, args=(hours,), daemon=True).start()
+
+    def set_buttons(self, state):
+        self.button.config(state=state)
+        self.dumps_button.config(state=state)
+
+    def scan_dumps(self, hours):
+        try:
+            dumps, errors = read_dumps()
+            save_dumps(dumps)
+        except AccessDenied as error:
+            self.after(0, self.show_error, "Минидампы не прочитаны", str(error))
+            return
+        except Exception as error:
+            self.after(0, self.show_error, "Ошибка при чтении минидампов", f"Не удалось разобрать минидампы:\n{error}")
+            return
+        note = f", разобрано минидампов: {len(dumps)}"
+        if errors:
+            note += f", не удалось: {len(errors)}"
+        self.scan(hours, note)
+
+    def scan(self, hours, note=""):
         try:
             incidents = group_incidents(get_events(CRASH_EVENT_IDS, hours=hours))
         except Exception as error:
-            self.after(0, self.show_error, str(error))
+            self.after(0, self.show_error, "Ошибка при чтении журнала",
+                       f"Не удалось прочитать журнал событий:\n{error}")
             return
+        dumps = []
         try:
             save_incidents(incidents)
-            incidents, history_ok = load_incidents(hours), True
+            incidents, dumps = load_incidents(hours), load_dumps()
         except (sqlite3.Error, OSError):
-            history_ok = False
-        self.after(0, self.show_results, incidents, history_ok)
+            note += " (история недоступна)"
+        self.after(0, self.show_results, incidents, dumps, note)
 
-    def show_results(self, incidents, history_ok=True):
+    def show_results(self, incidents, dumps, note):
         self.reports = []
         self.listbox.delete(0, "end")
         if len(incidents) > 1:
             self.listbox.insert("end", "Сводка за период")
             self.reports.append(build_summary(incidents))
         for incident in reversed(incidents):  # сначала самые свежие
-            when = (incident["last_alive"] or incident["first_time"]).strftime("%d.%m.%Y %H:%M")
+            dump = find_dump(incident, dumps)
+            moment = dump["crashed_at"] if dump else incident["last_alive"] or incident["first_time"]
+            when = moment.strftime("%d.%m.%Y %H:%M")
             kind = TYPE_LABELS[incident["type"]]
             self.listbox.insert("end", f"{when}  {kind}")
-            self.reports.append(build_report(incident, incidents))
+            self.reports.append(build_report(incident, incidents, dump))
 
         if incidents:
-            self.status.config(text=f"Найдено вылетов: {len(incidents)}")
+            self.status.config(text=f"Найдено вылетов: {len(incidents)}{note}")
             self.listbox.selection_set(0)
             self.show_selected()
         else:
-            self.status.config(text="Вылетов за этот период не найдено")
+            self.status.config(text=f"Вылетов за этот период не найдено{note}")
             self.set_text("Всё спокойно: за выбранный период синих экранов и "
                           "неожиданных выключений не было.")
-        if not history_ok:
-            self.status.config(text=self.status["text"] + " (история недоступна)")
-        self.button.config(state="normal")
+        self.set_buttons("normal")
 
-    def show_error(self, message):
-        self.status.config(text="Ошибка при чтении журнала")
-        self.set_text(f"Не удалось прочитать журнал событий:\n{message}")
-        self.button.config(state="normal")
+    def show_error(self, status, message):
+        self.status.config(text=status)
+        self.set_text(message)
+        self.set_buttons("normal")
 
     def show_selected(self, event=None):
         selection = self.listbox.curselection()
@@ -105,4 +137,7 @@ class App(tk.Tk):
 
 
 if __name__ == "__main__":
-    App().mainloop()
+    if len(sys.argv) == 3 and sys.argv[1] == HELPER_FLAG:
+        run_helper(sys.argv[2])
+    else:
+        App().mainloop()
