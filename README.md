@@ -13,6 +13,8 @@ explains the stop code in plain language.
 - Explains known stop codes: what happened, likely causes, what to check
 - Reads minidumps without a debugger: exact crash time, failed module, third-party
   drivers on the stack (asks for administrator rights)
+- Records temperature, memory and load in the background (off by default) and shows
+  the last minutes before a crash
 - Finds repeating crashes: same stop code, same place in the code
 - Keeps a local crash history, so old crashes stay visible after Windows clears the log
 
@@ -31,6 +33,9 @@ explains the stop code in plain language.
 `python main.py` checks the log without a window and shows a message only when
 there are new crashes.
 
+Background recording is turned on with a checkbox and starts with Windows. It takes
+a sample every 5 seconds and keeps 7 days in `%LOCALAPPDATA%\WhyDidItCrash\metrics.db`.
+
 The history is stored in `%LOCALAPPDATA%\WhyDidItCrash\history.db` (SQLite, no
 server needed). Delete the file to clear it.
 
@@ -41,7 +46,8 @@ server needed). Delete the file to clear it.
 ## Project structure
 
     backend/    event reader, parser, incident grouping, stop code reference,
-                repeat detection, minidump parser, crash history (SQLite)
+                repeat detection, minidump parser, sensor recorder,
+                crash history (SQLite)
     tests/      pytest tests
     gui.py      main window
     main.py     background check, shows a message about new crashes

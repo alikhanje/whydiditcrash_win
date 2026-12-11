@@ -3,6 +3,17 @@ from backend.stop_codes import STOP_CODES
 from backend.vendors import is_microsoft
 
 MANY_DIFFERENT_CODES = 4
+HOT_GPU = 90
+FULL_MEMORY = 95
+
+METRIC_LABELS = {
+    "gpu_temp": ("Температура видеокарты", "°C"),
+    "zone_temp": ("Датчик температуры ПК", "°C"),
+    "gpu_load": ("Загрузка видеокарты", "%"),
+    "cpu_load": ("Загрузка процессора", "%"),
+    "memory_load": ("Оперативная память", "%"),
+    "commit_load": ("Память вместе с файлом подкачки", "%"),
+}
 
 
 def times(count):
@@ -84,7 +95,32 @@ def describe_dump(dump):
     return "\n".join(["", "Из минидампа:", *lines])
 
 
-def build_report(incident, history=(), dump=None):
+def describe_samples(samples):
+    lines = ["", f"Перед сбоем (последняя запись в {samples[-1]['time']:%H:%M:%S}):"]
+    highest = {}
+    for field, (label, unit) in METRIC_LABELS.items():
+        values = [s[field] for s in samples if s[field] is not None]
+        if values:
+            highest[field] = max(values)
+            lines.append(f"{label}: {values[-1]} {unit}, за последние минуты от {min(values)} до {max(values)} {unit}")
+    if highest.get("gpu_temp", 0) >= HOT_GPU:
+        lines.append("На что обратить внимание: видеокарта была очень горячей, проверьте охлаждение.")
+    if highest.get("commit_load", 0) >= FULL_MEMORY:
+        lines.append("На что обратить внимание: память почти закончилась. Проверьте, какая программа её занимает, "
+                     "и не отключён ли файл подкачки.")
+    return "\n".join(lines)
+
+
+def build_report(incident, history=(), dump=None, samples=()):
+    lines = [explain_incident(incident, history, dump)]
+    if dump:
+        lines.append(describe_dump(dump))
+    if samples:
+        lines.append(describe_samples(samples))
+    return "\n".join(lines)
+
+
+def explain_incident(incident, history, dump):
     when = f"Перезагрузка после сбоя: {incident['first_time']:%d.%m.%Y %H:%M:%S}"
     if dump:
         when = f"Время сбоя: {dump['crashed_at']:%d.%m.%Y %H:%M:%S}\n{when}"
@@ -119,6 +155,4 @@ def build_report(incident, history=(), dump=None):
         lines.append("Что проверить: " + "; ".join(entry["check"]))
     if repeats := describe_repeats(incident, history):
         lines.append(repeats)
-    if dump:
-        lines.append(describe_dump(dump))
     return "\n".join(lines)

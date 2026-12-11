@@ -4,8 +4,10 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+from backend import recorder
 from backend.db import load_dumps, load_incidents, save_dumps, save_incidents
 from backend.dumps import HELPER_FLAG, AccessDenied, read_dumps, run_helper
+from backend.metrics import samples_before_crash
 from backend.minidump import find_dump
 from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
 from backend.report import build_report, build_summary
@@ -41,6 +43,12 @@ class App(tk.Tk):
         self.status.pack(side="left")
 
 
+        self.recording = tk.BooleanVar(value=recorder.is_enabled())
+        ttk.Checkbutton(
+            self, text="Записывать температуру, память и загрузку ПК в фоне (включается вместе с Windows)",
+            variable=self.recording, command=self.toggle_recording,
+        ).pack(anchor="w", padx=10, pady=(0, 8))
+
         body = ttk.Frame(self, padding=(10, 0, 10, 10))
         body.pack(fill="both", expand=True)
         self.listbox = tk.Listbox(body, width=32, exportselection=False)
@@ -48,6 +56,8 @@ class App(tk.Tk):
         self.listbox.bind("<<ListboxSelect>>", self.show_selected)
         self.text = tk.Text(body, wrap="word", state="disabled",font=("Segoe UI",11),padx=12,pady=10)
         self.text.pack(side="left", fill="both", expand=True, padx=(10, 0))
+        if self.recording.get():
+            self.toggle_recording()
 
     def start_scan(self):
         self.start(self.scan, "Проверяю журнал Windows...")
@@ -60,6 +70,16 @@ class App(tk.Tk):
         self.status.config(text=status)
         hours = int(self.days.get()) * 24
         threading.Thread(target=task, args=(hours,), daemon=True).start()
+
+    def toggle_recording(self):
+        try:
+            if self.recording.get():
+                recorder.enable()
+            else:
+                recorder.disable()
+        except OSError as error:
+            self.recording.set(recorder.is_enabled())
+            self.show_error("Не удалось изменить запись", str(error))
 
     def set_buttons(self, state):
         self.button.config(state=state)
@@ -93,21 +113,31 @@ class App(tk.Tk):
             incidents, dumps = load_incidents(hours), load_dumps()
         except (sqlite3.Error, OSError):
             note += " (история недоступна)"
-        self.after(0, self.show_results, incidents, dumps, note)
+        self.after(0, self.show_results, incidents, self.build_rows(incidents, dumps), note)
 
-    def show_results(self, incidents, dumps, note):
-        self.reports = []
-        self.listbox.delete(0, "end")
-        if len(incidents) > 1:
-            self.listbox.insert("end", "Сводка за период")
-            self.reports.append(build_summary(incidents))
-        for incident in reversed(incidents):  # сначала самые свежие
+    @staticmethod
+    def build_rows(incidents, dumps):
+        rows = [("Сводка за период", build_summary(incidents))] if len(incidents) > 1 else []
+        for incident in reversed(incidents):
             dump = find_dump(incident, dumps)
-            moment = dump["crashed_at"] if dump else incident["last_alive"] or incident["first_time"]
-            when = moment.strftime("%d.%m.%Y %H:%M")
-            kind = TYPE_LABELS[incident["type"]]
-            self.listbox.insert("end", f"{when}  {kind}")
-            self.reports.append(build_report(incident, incidents, dump))
+            try:
+                samples = samples_before_crash(incident, dump)
+            except sqlite3.Error:
+                samples = []
+            if dump:
+                moment = dump["crashed_at"]
+            elif samples:
+                moment = samples[-1]["time"]
+            else:
+                moment = incident["last_alive"] or incident["first_time"]
+            rows.append((f"{moment:%d.%m.%Y %H:%M}  {TYPE_LABELS[incident['type']]}",
+                         build_report(incident, incidents, dump, samples)))
+        return rows
+
+    def show_results(self, incidents, rows, note):
+        self.reports = [report for _, report in rows]
+        self.listbox.delete(0, "end")
+        self.listbox.insert("end", *(label for label, _ in rows))
 
         if incidents:
             self.status.config(text=f"Найдено вылетов: {len(incidents)}{note}")
@@ -139,5 +169,7 @@ class App(tk.Tk):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == HELPER_FLAG:
         run_helper(sys.argv[2])
+    elif sys.argv[1:] == [recorder.RECORD_FLAG]:
+        recorder.run_recorder()
     else:
         App().mainloop()

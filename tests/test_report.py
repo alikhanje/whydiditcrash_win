@@ -89,3 +89,26 @@ def test_stack_drivers_are_described_with_confidence(exact, expected):
 def test_driver_without_vendor_is_explained(on_disk, expected):
     report = report_with_dump(stack_drivers=[make_driver("x.sys", None, on_disk=on_disk)])
     assert f"x.sys ({expected})" in report
+
+
+def make_samples(**values):
+    base = {"cpu_load": 20, "memory_load": 50, "commit_load": 60, "gpu_temp": 70, "gpu_load": 90, "zone_temp": 60}
+    times = [datetime(2026, 11, 6, 17, 21, second) for second in (5, 10)]
+    return [{"time": times[0], **base}, {"time": times[1], **base, **values}]
+
+
+def test_samples_are_shown_with_range():
+    report = build_report(make_incident("unexpected_shutdown"), samples=make_samples(gpu_temp=84))
+    assert "последняя запись в 17:21:10" in report
+    assert "Температура видеокарты: 84 °C, за последние минуты от 70 до 84 °C" in report
+    assert "На что обратить внимание" not in report
+
+
+def test_missing_sensor_is_not_shown():
+    samples = [{**s, "gpu_temp": None} for s in make_samples()]
+    assert "Температура видеокарты" not in build_report(make_incident("bsod", 0x0A), samples=samples)
+
+
+@pytest.mark.parametrize("values, expected", [({"gpu_temp": 93}, "очень горячей"), ({"commit_load": 97}, "память почти закончилась")])
+def test_dangerous_values_are_highlighted(values, expected):
+    assert expected in build_report(make_incident("bsod", 0x0A), samples=make_samples(**values))
