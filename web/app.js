@@ -1,7 +1,8 @@
+import { request, token } from "/api.js";
+import { assistantBlock } from "/assistant.js";
 import { drawTimeline, el, kindMark, sensorCharts, svg } from "/charts.js";
 
 const $ = (id) => document.getElementById(id);
-const token = document.querySelector('meta[name="token"]').content;
 const LIVE_REFRESH = 5000;
 
 const state = { report: null, selected: null, code: null };
@@ -33,18 +34,6 @@ function upperFirst(text) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-async function request(path, method = "GET") {
-  let response;
-  try {
-    response = await fetch(path, { method, headers: { "X-Token": token } });
-  } catch {
-    throw new Error("Программа закрыта. Запустите её снова.");
-  }
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
-  return data;
-}
-
 function showError(error) {
   $("alert").textContent = error.message;
   $("alert").hidden = false;
@@ -74,9 +63,10 @@ function setReport(report) {
   render();
 }
 
-function loadReport() {
+function loadHistory() {
   return work("Читаю историю...", async () => {
-    setReport(await request(`/api/report?days=${$("days").value}`));
+    const report = await request(`/api/report?days=${$("days").value}`);
+    if (report.incidents.length) setReport(report);
   });
 }
 
@@ -204,6 +194,7 @@ function renderCard() {
     ...(incident.repeats ? [block("Повторы", el("p", {}, incident.repeats))] : []),
     ...dumpBlock(incident),
     ...samplesBlock(incident),
+    assistantBlock(incident.id, state.report.days),
   );
 }
 
@@ -291,5 +282,5 @@ $("recording").addEventListener("change", toggleRecording);
 watchProgram();
 refreshLive();
 setInterval(refreshLive, LIVE_REFRESH);
-await loadReport();
+await loadHistory();
 await scan();

@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS dumps (
     file TEXT PRIMARY KEY,
     content TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chats (
+    incident INTEGER PRIMARY KEY,
+    content TEXT NOT NULL
+);
 """
 
 
@@ -122,3 +126,20 @@ def save_dumps(dumps):
 def load_dumps():
     with connect() as conn:
         return [from_json(row["content"]) for row in conn.execute("SELECT content FROM dumps ORDER BY file")]
+
+
+def save_chat(incident, chat):
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO chats (incident, content) VALUES (?, ?)",
+                     (incident, json.dumps(chat, ensure_ascii=False)))
+
+
+def load_chat(incident):
+    with connect() as conn:
+        row = conn.execute("SELECT content FROM chats WHERE incident = ?", (incident,)).fetchone()
+    return json.loads(row["content"]) if row else None
+
+
+def delete_chat(incident):
+    with connect() as conn:
+        conn.execute("DELETE FROM chats WHERE incident = ?", (incident,))

@@ -58,8 +58,14 @@ def test_page_contains_token_and_is_protected(running):
 
 def test_every_file_used_by_the_page_is_served(running):
     _, page = ask(running, "/", token=False)
-    files = re.findall(r'(?:src|href)="(/[^"]+)"', page.decode()) + ["/charts.js"]
-    assert len(files) == 4
+    files = set(re.findall(r'(?:src|href)="(/[^"]+)"', page.decode()))
+    scripts = [name for name in files if name.endswith(".js")]
+    while scripts:
+        _, script = ask(running, scripts.pop(), token=False)
+        new = set(re.findall(r'^import .* from "(/[^"]+)"', script.decode(), re.M)) - files
+        files |= new
+        scripts += new
+    assert files == set(server.PAGES) - {"/"}
     assert all(ask(running, name, token=False)[0].status == 200 for name in files)
 
 
@@ -71,7 +77,9 @@ def test_other_files_are_not_served(running, path):
 @pytest.mark.parametrize("token", [False, "wrong", "неверный".encode().decode("latin-1")])
 @pytest.mark.parametrize("method, path", [
     ("GET", "/api/report?days=30"), ("GET", "/api/live"), ("POST", "/api/scan?days=30"),
-    ("POST", "/api/dumps"), ("POST", "/api/recording?enabled=1"),
+    ("POST", "/api/dumps"), ("POST", "/api/recording?enabled=1"), ("GET", "/api/assistant?days=30&id=1"),
+    ("POST", "/api/assistant?days=30&id=1"), ("POST", "/api/assistant/forget?id=1"),
+    ("POST", "/api/key"), ("POST", "/api/key/forget"),
 ])
 def test_api_needs_token(running, recorder, method, path, token):
     status, data = ask_json(running, path, method, token=token)
@@ -192,3 +200,54 @@ def test_busy_port_is_replaced(monkeypatch):
     server.run_dashboard(opened.append)
     other.close()
     assert len(opened) == 1 and str(port) not in opened[0]
+
+
+def test_question_reaches_assistant(running):
+    with mock.patch.object(server.assistant, "ask", return_value={"messages": []}) as ask_assistant:
+        body = json.dumps({"question": "Почему?"})
+        assert ask_json(running, "/api/assistant?days=30&id=5", "POST", body=body) == (200, {"messages": []})
+    ask_assistant.assert_called_once_with(30, 5, "Почему?")
+
+
+@pytest.mark.parametrize("body", [None, "", "[]", "{}", "null", '{"question": 1}', "x" * 20_000])
+def test_wrong_body_is_rejected(running, body):
+    with mock.patch.object(server.assistant, "ask") as ask_assistant:
+        assert ask_json(running, "/api/assistant?days=30&id=5", "POST", body=body)[0] == 400
+    ask_assistant.assert_not_called()
+
+
+@pytest.mark.parametrize("number", ["", "-1", "abc", "9" * 13])
+def test_wrong_crash_number_is_rejected(running, number):
+    assert ask_json(running, f"/api/assistant?days=30&id={number}") == (400, {"error": "Неверный номер сбоя."})
+
+
+def test_key_is_saved_only_after_check(running):
+    body = json.dumps({"key": " good-key\n"})
+    with mock.patch.object(server.gemini, "check_key", side_effect=server.gemini.GeminiError("не принял ключ")):
+        assert ask_json(running, "/api/key", "POST", body=body) == (500, {"error": "не принял ключ"})
+    assert server.key_store.load_key() is None
+    with mock.patch.object(server.gemini, "check_key") as check_key:
+        assert ask_json(running, "/api/key", "POST", body=body) == (200, {})
+    check_key.assert_called_once_with("good-key")
+    assert server.key_store.load_key() == "good-key"
+    assert ask_json(running, "/api/key/forget", "POST")[0] == 200
+    assert server.key_store.load_key() is None
+
+
+@pytest.mark.parametrize("key", ["", "  ", "ключ", "two words", "a\r\nX-Header: 1", "x" * 501])
+def test_text_that_is_not_a_key_is_not_sent(running, key):
+    with mock.patch.object(server.gemini, "check_key") as check_key:
+        assert ask_json(running, "/api/key", "POST", body=json.dumps({"key": key}))[0] == 400
+    check_key.assert_not_called()
+
+
+def test_key_is_never_returned_to_the_page(running):
+    server.key_store.save_key("my-secret-key")
+    for path in ("/", "/api/report?days=30", "/api/live", "/api/assistant?days=30&id=1"):
+        assert b"my-secret-key" not in ask(running, path)[1]
+
+
+def test_program_waits_for_the_answer(running):
+    running._exit_at = 0
+    with running.assistant_lock:
+        assert not running.is_abandoned()

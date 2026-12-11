@@ -23,11 +23,19 @@ def build_dashboard(days):
     return {"days": days, "summary": summarize(incidents), "incidents": cards}
 
 
-def build_card(incident, history, dump):
+def incident_id(incident):
+    return int(incident["first_time"].timestamp())
+
+
+def crash_samples(incident, dump):
     try:
-        samples = samples_before_crash(incident, dump)
+        return samples_before_crash(incident, dump)
     except sqlite3.Error:
-        samples = []
+        return []
+
+
+def build_card(incident, history, dump):
+    samples = crash_samples(incident, dump)
     if dump:
         moment, source = dump["crashed_at"], "dump"
     elif samples:
@@ -38,7 +46,7 @@ def build_card(incident, history, dump):
         moment, source = incident["first_time"], "reboot"
     entry = explain(incident)
     return {
-        "id": int(incident["first_time"].timestamp()),
+        "id": incident_id(incident),
         "time": moment.isoformat(),
         "time_source": source,
         "reboot": incident["first_time"].isoformat(),

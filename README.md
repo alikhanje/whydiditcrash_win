@@ -16,6 +16,8 @@ explains the stop code in plain language.
 - Records temperature, memory and load in the background (off by default) and shows
   the last minutes before a crash
 - Shows everything on a local web dashboard: crash timeline, explanations, sensor charts
+- Optional AI assistant (Google Gemini, your own API key) that suggests a likely cause
+  and answers questions about a crash
 - Finds repeating crashes: same stop code, same place in the code
 - Keeps a local crash history, so old crashes stay visible after Windows clears the log
 
@@ -31,7 +33,7 @@ explains the stop code in plain language.
     pip install -r requirements.txt
     python gui.py
 
-The dashboard opens in your browser. It works offline and is available only on this
+The dashboard opens in your browser. It works offline (except the AI assistant) and is available only on this
 computer (`127.0.0.1`). The program stops by itself after you close the page.
 
 `python main.py` checks the log without a window and shows a message only when
@@ -42,6 +44,20 @@ a sample every 5 seconds and keeps 7 days in `%LOCALAPPDATA%\WhyDidItCrash\metri
 
 The history is stored in `%LOCALAPPDATA%\WhyDidItCrash\history.db` (SQLite, no
 server needed). Delete the file to clear it.
+
+## AI assistant
+
+Create a key in [Google AI Studio](https://aistudio.google.com/apikey) and paste it into
+the assistant block of any crash card. The program works without it.
+
+- Nothing is sent until you press the button, and you see the text before it is sent
+- File paths, the Windows user name and the computer name are removed
+- The key is encrypted with Windows DPAPI, stored only on this computer and sent only to Google
+- Answers are saved in the local history. They are guesses and can be wrong
+
+Google may use free tier requests to improve its products, and its staff may read them. Read the
+[Gemini API terms](https://ai.google.dev/gemini-api/terms): users must be 18 or older, and
+apps offered to users in the EEA, Switzerland or the UK must use the paid tier.
 
 ## Tests
 
@@ -55,7 +71,7 @@ server needed). Delete the file to clear it.
 
     backend/    event reader, parser, incident grouping, stop code reference,
                 repeat detection, minidump parser, sensor recorder,
-                crash history (SQLite), local web server
+                crash history (SQLite), local web server, Gemini client
     web/        dashboard page (HTML, CSS, JavaScript, no dependencies)
     tests/      pytest tests
     gui.py      starts the dashboard
@@ -80,6 +96,6 @@ and run it. No installation or Python required.
 
 ## Roadmap
 
-- [ ] AI explanations for stop codes missing from the reference
+- [x] AI explanations for stop codes missing from the reference
 - [x] System metrics (CPU, RAM) before a crash
 - [x] Web dashboard

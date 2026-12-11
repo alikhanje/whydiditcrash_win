@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from backend import recorder
+from backend import assistant, gemini, key_store, recorder
 from backend.dashboard import build_dashboard, sample_to_json, scan_log
 from backend.db import save_dumps
 from backend.dumps import AccessDenied, read_dumps
@@ -25,6 +25,8 @@ PAGES = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
     "/charts.js": ("charts.js", "text/javascript"),
+    "/api.js": ("api.js", "text/javascript"),
+    "/assistant.js": ("assistant.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
 }
@@ -36,6 +38,7 @@ SECURITY_HEADERS = {
 
 MAX_DAYS = 3650
 MAX_BODY = 10_000
+MAX_KEY = 500
 LIVE_PERIOD = timedelta(hours=1)
 HEARTBEAT_SECONDS = 3
 FIRST_PAGE_TIMEOUT, CLOSED_PAGE_TIMEOUT = 60, 10
@@ -53,6 +56,7 @@ class DashboardServer(ThreadingHTTPServer):
         super().__init__((HOST, port), Handler)
         self.token = secrets.token_urlsafe(32)
         self.work_lock = threading.Lock()
+        self.assistant_lock = threading.Lock()
         self._pages = 0
         self._pages_lock = threading.Lock()
         self._exit_at = time.monotonic() + FIRST_PAGE_TIMEOUT
@@ -76,7 +80,8 @@ class DashboardServer(ThreadingHTTPServer):
 
     def is_abandoned(self):
         with self._pages_lock:
-            return self._pages == 0 and time.monotonic() > self._exit_at and not self.work_lock.locked()
+            is_busy = self.work_lock.locked() or self.assistant_lock.locked()
+            return self._pages == 0 and time.monotonic() > self._exit_at and not is_busy
 
     def stop_when_abandoned(self):
         while not self.is_abandoned():
@@ -96,6 +101,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ping": lambda query: {"app": APP_NAME},
             "/api/report": self.get_report,
             "/api/live": self.get_live,
+            "/api/assistant": self.get_assistant,
         })
 
     def do_POST(self):
@@ -103,9 +109,14 @@ class Handler(BaseHTTPRequestHandler):
             "/api/scan": self.post_scan,
             "/api/dumps": self.post_dumps,
             "/api/recording": self.post_recording,
+            "/api/assistant": self.post_assistant,
+            "/api/assistant/forget": self.post_assistant_forget,
+            "/api/key": self.post_key,
+            "/api/key/forget": self.post_key_forget,
         })
 
     def handle_request(self, routes):
+        self.body = self.read_body()
         url = urlsplit(self.path)
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         if self.headers.get("Host") != self.server.address:
@@ -163,6 +174,40 @@ class Handler(BaseHTTPRequestHandler):
             recorder.disable()
         return {"recording": recorder.is_enabled()}
 
+    def get_assistant(self, query):
+        return assistant.open_chat(read_days(query), read_id(query))
+
+    def post_assistant(self, query):
+        days, number, question = read_days(query), read_id(query), self.read_field("question")
+        with self.server.assistant_lock:
+            return assistant.ask(days, number, question)
+
+    def post_assistant_forget(self, query):
+        with self.server.assistant_lock:
+            assistant.forget(read_id(query))
+        return {}
+
+    def post_key(self, query):
+        key = self.read_field("key").strip()
+        if not key or len(key) > MAX_KEY or not key.isascii() or not key.isprintable() or " " in key:
+            raise ApiError("Это не похоже на ключ Gemini. Скопируйте его целиком, без пробелов.")
+        gemini.check_key(key)
+        key_store.save_key(key)
+        return {}
+
+    def post_key_forget(self, query):
+        key_store.delete_key()
+        return {}
+
+    def read_field(self, name):
+        try:
+            value = json.loads(self.body)[name]
+        except (ValueError, LookupError, TypeError):
+            value = None
+        if not isinstance(value, str):
+            raise ApiError("Неверный запрос.")
+        return value
+
     def keep_alive(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -190,7 +235,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_content(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode())
 
     def send_content(self, status, content_type, content):
-        self.drop_body()
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
@@ -199,12 +243,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
-    def drop_body(self):
+    def read_body(self):
         length = self.headers.get("Content-Length") or "0"
-        if not length.isdigit() or int(length) > MAX_BODY:
+        if not length.isdecimal() or int(length) > MAX_BODY:
             self.close_connection = True
-        elif int(length):
-            self.rfile.read(int(length))
+            return b""
+        return self.rfile.read(int(length))
 
 
 def read_days(query):
@@ -212,6 +256,13 @@ def read_days(query):
     if not days.isdecimal() or not 1 <= int(days) <= MAX_DAYS:
         raise ApiError("Неверный период.")
     return int(days)
+
+
+def read_id(query):
+    number = query.get("id", "")
+    if not number.isdecimal() or len(number) > 12:
+        raise ApiError("Неверный номер сбоя.")
+    return int(number)
 
 
 def is_already_open():

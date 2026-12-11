@@ -103,6 +103,31 @@ main.empty { display: none; }
 .block .hint { color: var(--soft); }
 .block .warning { margin-bottom: 12px; padding: 10px 14px; border-radius: 4px; background: var(--warn-bg); color: var(--warn-ink); }
 
+.assistant { padding-top: 20px; border-top: 1px solid var(--line); }
+.assistant p, .assistant ul, .assistant ol, .assistant pre, .assistant form { max-width: 74ch; margin: 0 0 12px; }
+.assistant .hint { font-size: 15px; }
+.assistant button { min-height: 38px; padding: 6px 16px; border: 1px solid var(--accent); border-radius: 4px; background: none; color: var(--accent); }
+.assistant button.main { background: var(--accent); color: var(--page); }
+.assistant button:hover:enabled { filter: brightness(1.12); }
+.assistant button:disabled { opacity: 0.6; cursor: default; }
+.assistant button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); }
+.assistant a { color: var(--accent); }
+.assistant .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.assistant .links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.assistant label { display: block; margin-bottom: 4px; font-size: 15px; }
+.assistant textarea, .assistant input { display: block; width: 100%; max-width: 74ch; margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--soft); border-radius: 4px; background: var(--page); color: var(--ink); resize: vertical; }
+.assistant pre { max-height: 260px; overflow: auto; padding: 12px 14px; border-radius: 4px; background: var(--panel); font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant .steps { padding-left: 22px; list-style: decimal; }
+.assistant .message { max-width: 74ch; }
+.assistant .question { width: fit-content; margin-left: auto; padding: 8px 14px; border-radius: 4px; background: var(--panel); white-space: pre-wrap; }
+.assistant .answer ul, .assistant .answer ol { padding-left: 22px; }
+.assistant .answer ul { list-style: disc; }
+.assistant .answer ol { list-style: decimal; }
+.assistant .answer li { margin-bottom: 5px; overflow-wrap: anywhere; }
+.assistant .label { margin-bottom: 6px; font-size: 14px; color: var(--soft); }
+.assistant .thinking { color: var(--soft); }
+.assistant .problem { padding: 10px 14px; border-radius: 4px; background: var(--error-bg); color: var(--error-ink); }
+
 .sensors { padding: 28px var(--gutter) 48px; background: var(--panel); }
 .sensors-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; margin-bottom: 16px; }
 .sensors-head p { color: var(--soft); max-width: 70ch; }
