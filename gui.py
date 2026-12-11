@@ -5,7 +5,7 @@ from tkinter import ttk
 
 from backend.db import load_incidents, save_incidents
 from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
-from backend.report import build_report
+from backend.report import build_report, build_summary
 
 TYPE_LABELS = {
     "bsod": "Синий экран",
@@ -19,7 +19,7 @@ class App(tk.Tk):
         super().__init__()
         self.title("WhyDidItCrash")
         self.geometry("820x520")
-        self.incidents = []
+        self.reports = []  # тексты в том же порядке, что и строки списка
 
 
         top = ttk.Frame(self, padding=10)
@@ -64,15 +64,19 @@ class App(tk.Tk):
         self.after(0, self.show_results, incidents, history_ok)
 
     def show_results(self, incidents, history_ok=True):
-        self.incidents = list(reversed(incidents))  # сначала самые свежие
+        self.reports = []
         self.listbox.delete(0, "end")
-        for incident in self.incidents:
+        if len(incidents) > 1:
+            self.listbox.insert("end", "Сводка за период")
+            self.reports.append(build_summary(incidents))
+        for incident in reversed(incidents):  # сначала самые свежие
             when = (incident["last_alive"] or incident["first_time"]).strftime("%d.%m.%Y %H:%M")
             kind = TYPE_LABELS[incident["type"]]
             self.listbox.insert("end", f"{when}  {kind}")
+            self.reports.append(build_report(incident, incidents))
 
-        if self.incidents:
-            self.status.config(text=f"Найдено вылетов: {len(self.incidents)}")
+        if incidents:
+            self.status.config(text=f"Найдено вылетов: {len(incidents)}")
             self.listbox.selection_set(0)
             self.show_selected()
         else:
@@ -91,7 +95,7 @@ class App(tk.Tk):
     def show_selected(self, event=None):
         selection = self.listbox.curselection()
         if selection:
-            self.set_text(build_report(self.incidents[selection[0]]))
+            self.set_text(self.reports[selection[0]])
 
     def set_text(self, content):
         self.text.config(state="normal")

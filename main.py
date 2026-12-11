@@ -1,7 +1,7 @@
 import ctypes
 import sqlite3
 
-from backend.db import save_incidents
+from backend.db import load_incidents, save_incidents
 from backend.reader import CRASH_EVENT_IDS, get_events, group_incidents
 from backend.report import build_report
 
@@ -19,6 +19,7 @@ def main():
 
     try:
         new_incidents = save_incidents(incidents)
+        history = load_incidents(hours=24 * 365)
     except (sqlite3.Error, OSError) as error:
         show_popup("WhyDidItCrash", f"Не удалось сохранить историю вылетов:\n{error}")
         raise SystemExit(1)
@@ -26,7 +27,7 @@ def main():
     if new_incidents:
         show_popup(
             f"WhyDidItCrash: найдено новых вылетов: {len(new_incidents)}",
-            "\n\n".join(build_report(incident) for incident in new_incidents[-3:]),
+            "\n\n".join(build_report(incident, history) for incident in new_incidents[-3:]),
         )
 
 
