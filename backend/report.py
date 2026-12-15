@@ -75,6 +75,8 @@ def describe_stack(dump):
     others = [d for d in dump["stack_drivers"] if not is_microsoft(d) and d != dump["crash_driver"]]
     names = "; ".join(map(driver_title, others))
     if not others:
+        if dump["crash_driver"] and not is_microsoft(dump["crash_driver"]):
+            return "Других сторонних драйверов в стеке сбоя нет."
         return "Сторонних драйверов в стеке сбоя нет."
     if dump["stack_is_exact"]:
         return (f"Сторонние драйверы в стеке сбоя: {names}. "

@@ -46,6 +46,10 @@ def test_every_stop_code_has_full_description(code):
     assert entry["name"] in report and entry["check"][0] in report
 
 
+def test_stop_code_names_are_unique():
+    assert len({entry["name"] for entry in STOP_CODES.values()}) == len(STOP_CODES)
+
+
 def make_driver(name, vendor, product=None, on_disk=True):
     return {"name": name, "vendor": vendor, "product": product, "on_disk": on_disk}
 
@@ -77,6 +81,7 @@ def test_third_party_crash_driver_is_main_suspect():
     report = report_with_dump(crash_driver=VPN, stack_drivers=[VPN, KERNEL])
     assert "в драйвере vpn.sys (VPN Adapter, VPN Corp)" in report
     assert "главный подозреваемый" in report
+    assert "Других сторонних драйверов в стеке сбоя нет" in report
 
 
 @pytest.mark.parametrize("exact, expected", [(True, "это не доказано"), (False, "слабая подсказка")])
