@@ -4,13 +4,17 @@ Windows tool that finds out why your PC crashed. It reads the Windows
 Event Log, detects blue screens (BSOD) and unexpected shutdowns, and
 explains the stop code in plain language.
 
+![Dashboard with the crash timeline and an explanation of the selected crash](docs/dashboard.png)
+
+The interface is in Russian. Screenshots show demo data.
+
 ## Features
 
 - Reads crash events (ID 41, 1001 and 6008) from the Windows System event log
 - Parses the bugcheck stop code and its parameters
 - Groups related events into incidents (BSOD, power button hold,
   or shutdown without a blue screen)
-- Explains known stop codes: what happened, likely causes, what to check
+- Explains 47 common stop codes: what happened, likely causes, what to check
 - Reads minidumps without a debugger: exact crash time, failed module, third-party
   drivers on the stack (asks for administrator rights)
 - Records temperature, memory and load in the background (off by default) and shows
@@ -20,6 +24,16 @@ explains the stop code in plain language.
   and answers questions about a crash
 - Finds repeating crashes: same stop code, same place in the code
 - Keeps a local crash history, so old crashes stay visible after Windows clears the log
+
+## Screenshots
+
+Temperature, load and memory in the last minutes before a crash:
+
+![Sensor charts before a crash with a warning about a hot graphics card](docs/sensors.png)
+
+The AI assistant shows what will be sent before you send it:
+
+![AI assistant with a preview of the text to be sent](docs/assistant.png)
 
 ## Requirements
 
@@ -74,6 +88,7 @@ apps offered to users in the EEA, Switzerland or the UK must use the paid tier.
                 crash history (SQLite), local web server, Gemini client
     web/        dashboard page (HTML, CSS, JavaScript, no dependencies)
     tests/      pytest tests
+    docs/       screenshots for this file
     gui.py      starts the dashboard
     main.py     background check, shows a message about new crashes
 
